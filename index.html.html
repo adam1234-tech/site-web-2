@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="ar">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>لعبة الثعبان</title>
+<style>
+  :root{--cell:20px}
+  body{display:flex;align-items:center;justify-content:center;height:100vh;margin:0;background:#0bdd3f;font-family:Arial, sans-serif}
+  #game{background:#2f2f2f;padding:12px;border-radius:8px;box-shadow:0 6px 18px rgba(0,0,0,.25)}
+  canvas{background:#222;display:block;border-radius:4px}
+  .hud{color:#fff;margin-top:8px;text-align:center;direction:rtl}
+  button{margin-left:8px;padding:6px 10px;border:0;border-radius:4px;cursor:pointer}
+</style>
+</head>
+<body>
+  <div id="game" dir="rtl">
+    <canvas id="board" width="600" height="400"></canvas>
+    <div class="hud">
+      <span id="score">النتيجة: 0</span>
+      <button id="restart">إعادة</button>
+      <button id="pause">إيقاف/تشغيل</button>
+      <div id="msg" style="margin-top:6px;color:#ff6b6b"></div>
+    </div>
+  </div>
+
+<script>
+(() => {
+  const canvas = document.getElementById('board');
+  const ctx = canvas.getContext('2d');
+  const CELL = 20;
+  const COLS = canvas.width / CELL | 0;
+  const ROWS = canvas.height / CELL | 0;
+
+  let snake = [];
+  let dir = {x:1,y:0};
+  let food = null;
+  let score = 0;
+  let running = true;
+  let gameOver = false;
+  let tickInterval = 100; // ms
+  let timer = null;
+
+  const scoreEl = document.getElementById('score');
+  const msgEl = document.getElementById('msg');
+  const restartBtn = document.getElementById('restart');
+  const pauseBtn = document.getElementById('pause');
+
+  function reset(){
+    snake = [{x:Math.floor(COLS/2), y:Math.floor(ROWS/2)}];
+    dir = {x:1,y:0};
+    placeFood();
+    score = 0;
+    running = true;
+    gameOver = false;
+    scoreEl.textContent = 'النتيجة: 0';
+    msgEl.textContent = '';
+    startLoop();
+  }
+
+  function placeFood(){
+    while(true){
+      const p = {x: Math.floor(Math.random()*COLS), y: Math.floor(Math.random()*ROWS)};
+      if(!snake.some(s => s.x===p.x && s.y===p.y)){ food = p; break; }
+    }
+  }
+
+  function drawCell(x,y,color){
+    ctx.fillStyle = color;
+    ctx.fillRect(x*CELL+1, y*CELL+1, CELL-2, CELL-2);
+  }
+
+  function draw(){
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    // grid (optional)
+    ctx.strokeStyle = '#111';
+    for(let x=0;x<=COLS;x++){
+      ctx.beginPath(); ctx.moveTo(x*CELL,0); ctx.lineTo(x*CELL,canvas.height); ctx.stroke();
+    }
+    for(let y=0;y<=ROWS;y++){
+      ctx.beginPath(); ctx.moveTo(0,y*CELL); ctx.lineTo(canvas.width,y*CELL); ctx.stroke();
+    }
+    // food
+    if(food) drawCell(food.x, food.y, '#e74c3c');
+    // snake
+    snake.forEach((seg,i)=>{
+      drawCell(seg.x, seg.y, i===0 ? '#2ecc71' : '#ecf0f1');
+    });
+  }
+
+  function step(){
+    if(!running || gameOver) return;
+    const head = {x: snake[0].x + dir.x, y: snake[0].y + dir.y};
+    // collisions with walls
+    if(head.x < 0 || head.x >= COLS || head.y < 0 || head.y >= ROWS){
+      endGame(); return;
+    }
+    // self collision
+    if(snake.some(s => s.x===head.x && s.y===head.y)){ endGame(); return; }
+    snake.unshift(head);
+    if(food && head.x===food.x && head.y===food.y){
+      score++; scoreEl.textContent = 'النتيجة: ' + score;
+      placeFood();
+      // optionally speed up
+      // tickInterval = Math.max(40, 100 - score*3);
+      // restartLoop();
+    } else {
+      snake.pop();
+    }
+    draw();
+  }
+
+  function endGame(){
+    gameOver = true;
+    running = false;
+    msgEl.textContent = 'انتهت اللعبة — اضغط إعادة لإعادة التشغيل';
+    stopLoop();
+  }
+
+  function startLoop(){
+    stopLoop();
+    timer = setInterval(step, tickInterval);
+  }
+  function stopLoop(){ if(timer){ clearInterval(timer); timer = null; } }
+  function restartLoop(){ stopLoop(); startLoop(); }
+
+  // controls
+  window.addEventListener('keydown', e=>{
+    if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','w','a','s','d','W','A','S','D'].includes(e.key)){
+      if(e.key === 'ArrowUp' || e.key === 'w' || e.key==='W'){ if(dir.y!==1) dir = {x:0,y:-1}; }
+      if(e.key === 'ArrowDown' || e.key === 's' || e.key==='S'){ if(dir.y!==-1) dir = {x:0,y:1}; }
+      if(e.key === 'ArrowLeft' || e.key === 'a' || e.key==='A'){ if(dir.x!==1) dir = {x:-1,y:0}; }
+      if(e.key === 'ArrowRight' || e.key === 'd' || e.key==='D'){ if(dir.x!==-1) dir = {x:1,y:0}; }
+      e.preventDefault();
+    } else if(e.key === 'r' || e.key === 'R'){
+      reset();
+    } else if(e.key === 'p' || e.key === 'P'){
+      running = !running;
+      if(running) startLoop(); else stopLoop();
+    }
+  });
+
+  restartBtn.addEventListener('click', reset);
+  pauseBtn.addEventListener('click', ()=>{
+    running = !running;
+    pauseBtn.textContent = running ? 'إيقاف' : 'تشغيل';
+    if(running) startLoop(); else stopLoop();
+  });
+
+  // start
+  reset();
+  // initial draw
+  draw();
+
+})();
+</script>
+</body>
+</html>
